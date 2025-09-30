@@ -1,0 +1,1741 @@
+---
+title: "Accelerated NDRS cancer registration manuscript analysis"
+author: "National Disease Registration Service (NDRS), NHS England"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+---
+
+# Project summary 
+
+## Background
+
+This code undertakes the analysis for the 'Accelerated cancer registration from the National Disease 
+Registration Service to support the NHS-Galleri trial' manuscript.
+
+To support the NHS-Galleri trial, the National Disease Registration Service (NDRS) established two 
+accelerated cancer registration products for trial participants:  
+
+1. ‘Expedited Core’ cancer registrations which had complete staging data and were provided to the 
+NHS-Galleri trial team at 6 months post diagnosis 
+
+2. ‘Expedited Comprehensive’ cancer registrations which had at least 6 months of follow-up clinical 
+pathway data and were provided to the NHS-Galleri trial team at 11 months post diagnosis  
+
+Both products use the same sources as routine cancer registration, for which data provision 
+typically takes 18-20 months, are processed by qualified cancer registration staff, and additionally 
+have dedicated data liaison support to follow up on missing or inconsistent data with NHS Trusts.
+
+Before 6 months, registrations should be 'Provisional', and are expected to have very little data. 
+
+Cancer registrations for NHS-Galleri trial participants were provided to the NHS-Galleri trial team 
+on a monthly basis from the National Cancer Registration Dataset (NCRD) monthly snapshots.
+
+This analysis assesses timeliness, transitions between registration types and concordance of the 
+accelerated cancer registration data at 6, 11, and ≥19 months after diagnosis.
+
+## Methodology 
+
+### Cohort definition
+
+This analysis focuses on cancer registrations identified in the December 2023 NCRD snapshot, for 
+which increased data liaison support was provided. Cancer registrations for NHS-Galleri trial 
+participants were identified in NCRD snapshots between December 2023 and January 2025 by linking 
+on NHS number.
+
+The following inclusion criteria were used for data linkage and analysis:  
+
+1.	Participants had not withdrawn from the trial, or the date of their withdrawal was after the date of their diagnosis.  
+2.	Participant age at diagnosis was between 0 and 200 years (this was in order to capture all trial participants; those who were not within the NHS-Galleri trial criterion for age, 50–79 years, were retrospectively considered ineligible by the trial team).  
+3.	Participant recorded gender at diagnosis was 1 (male) or 2 (female).  
+4.	Participant was resident in England at the time of their diagnosis.  
+5.	Cancer registration was confirmed as a non-duplicate registration.  
+6.	Diagnosis date was after or on the same day as enrolment into the trial.  
+7.	Cancer registration had a behaviour code of 3, 5, 6 or 9.  
+8.	Cancer registrations were not basal cell carcinoma or squamous cell carcinoma of the skin, defined as an International Classification of Diseases for Oncology (ICD-O-3) code of C44, C000, C001 or C002, with an ICD-O-3 morphology code between 8051 and 8081 or between 8083 and 8098.  
+
+All NHS-Galleri trial participants identified in the December 2023 snapshot (i.e. participants with 
+a cancer diagnosis between their date of enrollment and November 2023) were included in analysis on 
+timeliness.
+
+For the analysis on transitions between registration types and concordance, cancer registrations 
+were restricted to diagnoses up to the end of July 2023. This allows at least 6 months since 
+diagnosis in the December 2023 snapshot, 11 months since diagnosis in the May 2024 snapshot and 19
+months since diagnosis in the January 2025 snapshot, and these snapshots are termed the 6, 11 and 19 
+month snapshots respectively.
+
+### Timeliness
+
+The percentage of all all registrations in the December 2023 snapshot by diagnosis date, at 6-10,
+11-18 and >=19 months post diagnosis, and by registration type (Provisional, Expedited Core and 
+Expedited Comprehensive) was calculated.  
+
+According to expected timeframes from diagnosis for NHS-Galleri trial cancer registration data, 
+in the December 2023 snapshot, diagnoses up to the end of February 2023 should be Expedited 
+Comprehensive, diagnoses between March 2023 and the end of July 2023 should be Expedited Core, 
+and diagnoses from August 2023 should be Provisional. 
+
+### Cancer registration transitions between registration types
+
+The number of Provisional, Expedited Core and Expedited Comprehensive registrations in the 6, 11 and 
+19 month snapshots were extracted to assess transitions between registration types across these 
+snapshots and displayed as a Sankey diagram. The proportion of registrations following each 
+transition across the 6, 11 and 19 month snapshots was also calculated.  
+
+### Concordance
+
+The proportion of Provisional, Expedited Core and Expedited Comprehensive registrations in each 
+snapshot between the 6 and 19 month snapshots was calculated. 
+
+Registrations in the 6, 11 and 19 month snapshots were linked via tumour ID. The proportion of 
+registrations not existing between these snapshots were calculated, as well as the reason for the 
+registration not existing (behaviour code change, diagnosis date after July 2023, or registration 
+did not exist).
+
+The concordance of the following key fields, for registrations at 6 vs 11, 11 vs 19 and 6 vs 19 
+months post diagnosis was calculated overall, and by registration type.
+
+- fact of malignant cancer
+- cancer stage
+- stage III
+- stage IV
+- stage III or IV cancer
+- topography
+- morphology
+- behaviour 
+
+Concordance was calculated as the percentage of data that exactly matched for the key field, out of 
+all cancer registrations present in either of the snapshots being compared. For fact of malignant 
+cancer, stage III, stage IV, and stage III or IV cancers, the number of registrations for which data 
+was recorded in these categories in either of the snapshots was used as the denominator. 
+
+The reasons for discordance were extracted where data for key fields did not match exactly between 
+snapshots as either:
+
+- Registration not in earlier  
+- Registration not in later  
+- Value only exists in earlier (for malignant cancer, or stage III, stage IV, or stage III or IV)  
+- Value only exists in later (for malignant cancer, or stage III, stage IV, or stage III or IV)  
+- Value differs  
+
+## Results
+
+```{r set up,  include=FALSE, echo=FALSE}
+# Clear the global environment
+rm(list = ls())
+
+# Load functions
+source("functions.R")
+
+# Setup to load packages and parameters
+source("00_setup.R")
+
+# Connect to the Cancer Analysis System (CAS) database 
+cas_snapshot_connection <- NDRSAfunctions::createConnection(
+  username = CAS_username,
+  sid = snapshot
+)
+```
+
+
+```{r load data, warning = FALSE, message = FALSE, echo=FALSE, include=FALSE}
+# Load in the clinical trial data from CAS
+clinicaltrial <- NDRSAfunctions::dbGetQueryOracle(
+  cas_snapshot_connection,
+  paste0("select * from springmvc3.clinicaltrial@", snapshot, " where cohort = 2")
+)
+
+# Load linked NCRD data for GRAIL participants from the monthly data extracts sent to the 
+# NHS-Galleri trial team
+
+ncrd_data <- data.frame()
+
+for (x in 1:length(prev_snapshots)) {
+  
+  # Only load relevant data
+  if (prev_snapshots[[x]] %in% prev_snapshots[which(prev_snapshots == head(sankey_snapshots, 1)):
+  which(prev_snapshots == tail(sankey_snapshots, 1))]) {
+    
+    # Read data
+    temp <- read.csv(paste0(
+      data_extract_filepath,
+      prev_snapshots[x],
+      "/galleri_ncrd_",
+      prev_Galleri_date[x], ".csv"
+    ))
+
+    # Filter NCRD data to diagnoses on or after ENROLMENTDATE
+    temp <- temp |>
+      left_join(clinicaltrial,
+        by = c("CLINICALTRIALID" = "COHORTID")
+      ) |>
+      mutate(DIAGNOSISDATEBEST = as.Date(
+        DIAGNOSISDATEBEST,
+        "%Y-%m-%d"
+      )) |>
+      mutate(ENROLMENTDATE = as.Date(
+        substr(ENROLMENTDATE,
+          start = 1,
+          stop = 10
+        ),
+        "%Y-%m-%d"
+      )) |>
+      filter(DIAGNOSISDATEBEST >= ENROLMENTDATE)
+
+    # Link to lookups to find true tumour IDs
+    # (note: file name changes after CAS2209)
+    if (prev_snapshots[x] %in% c("CAS2208", "CAS2209")) {
+      
+      ncrd_tumourid_LU <- read.csv(paste0(
+        data_extract_filepath,
+        prev_snapshots[x],
+        "/lookups/GRAIL_tumourid_LU_",
+        prev_Galleri_date[x],
+        ".csv"
+      ))
+    } else {
+      
+      ncrd_tumourid_LU <- read.csv(paste0(
+        data_extract_filepath,
+        prev_snapshots[x],
+        "/lookups/GALLERI_tumourid_LU_",
+        prev_Galleri_date[x],
+        ".csv"
+      ))
+    }
+
+    temp <- temp |>
+      left_join(ncrd_tumourid_LU,
+        by = c("TUMOURID_PSEUDOID")
+      )
+
+    # Create year_month of diag
+    temp$YEAR_MONTH <- format(as.Date(temp$DIAGNOSISDATEBEST), "%Y-%m")
+    temp$YEAR_MONTH <- as.Date(as.yearmon(temp$YEAR_MONTH, "%Y-%m"))
+
+    # Rename fields, add snapshot and snapshot year month and update registration types
+    temp <- temp |>
+      mutate("ICD" = substr(SITE_CODED, 1, 3)) |>
+      rename(
+        "EVENT_TYPE" = STATUSOFREGISTRATION,
+        "DIAGNOSISDATE" = DIAGNOSISDATEBEST
+      ) |>
+      mutate(
+        SNAPSHOT = prev_snapshots[x],
+        EVENT_TYPE = case_when(
+          EVENT_TYPE == "F" ~ "Expedited Comprehensive",
+          EVENT_TYPE == "PF" ~ "Expedited Core",
+          EVENT_TYPE == "P" ~ "Provisional"
+        )
+      ) |>
+      mutate(
+        SNAPSHOT_YEAR_MONTH = as.yearmon(paste0(
+          "20",
+          substr(SNAPSHOT, 4, 5),
+          "-",
+          substr(SNAPSHOT, 6, 7)
+        ))
+      )
+
+    ncrd_data <- rbind(ncrd_data, temp)
+  }
+}
+
+# Make variables factor and set levels 
+ncrd_data$EVENT_TYPE <- factor(ncrd_data$EVENT_TYPE,
+  levels = c("Provisional", "Expedited Core", "Expedited Comprehensive")
+)
+
+ncrd_data$SNAPSHOT <- factor(ncrd_data$SNAPSHOT,
+  levels = prev_snapshots
+)
+
+ncrd_data$SNAPSHOT_YEAR_MONTH <- factor(ncrd_data$SNAPSHOT_YEAR_MONTH)
+
+# Filter to GRAIL's definition of invasive cancer
+## behavior_code == 3 or 5 or 6 or 9, excluding the BCC/SCC of skin defined as
+## topo_code: C44, C000, C001, C002 AND morpho_lvl4 %in% c(8051:8081, 8083:8098)
+ncrd_data_malig <- ncrd_data |>
+  filter(BEHAVIOUR_CODED %in% c(3, 5, 6, 9)) |>
+  filter(!((substr(SITE_CODED, 1, 3) %in% c("C44") | SITE_CODED %in% c("C000", "C001", "C002")) &
+    # Can use site_coded as all coding_system_desc is ICD-O-3
+    MORPH_CODED %in% c(8051:8081, 8083:8098)))
+
+# Create a variable for time between diagnosis and snapshot month
+
+## Add date of snapshot as last day of the month
+ncrd_data_malig$SNAPSHOT_DATE <- ceiling_date(
+  as.Date(
+    paste0(
+      "01/",
+      as.numeric(substr(ncrd_data_malig$SNAPSHOT, 6, 7)),
+      "/",
+      substr(ncrd_data_malig$SNAPSHOT, 4, 5)
+    ),
+    format = "%d/%m/%y"
+  ),
+  "month"
+) - 1
+
+## Calculate the number of months between diagnosis and snapshot month and add 1 month due to NDRS
+## all inclusive counting of months
+ncrd_data_malig$time_window <- interval(
+  ncrd_data_malig$DIAGNOSISDATE,
+  ncrd_data_malig$SNAPSHOT_DATE
+) %/% months(1) + 1
+
+# Categorise the number of months between diagnosis and snapshot month
+# less than 6 months - Provisional
+# 6-10 months - Expedited Core
+# at least 11 months - Expedited Comprehensive
+ncrd_data_malig <- ncrd_data_malig |>
+  mutate(time_window_cat = case_when(
+    time_window < 6 ~ "<6 months",
+    time_window >= 6 & time_window < 11 ~ "6-10 months",
+    time_window >= 11 & time_window < 19 ~ "11-18 months",
+    time_window >= 19 ~ ">=19 months",
+    TRUE ~ "CHECK"
+  ))
+
+ncrd_data_malig$time_window_cat <- factor(ncrd_data_malig$time_window_cat,
+  levels = c(
+    "<6 months",
+    "6-10 months",
+    "11-18 months",
+    ">=19 months"
+  )
+)
+
+# Add expected cut off dates for the snapshot with -1 month for all inclusive months counting back
+ncrd_data_malig$SNAPSHOT_expedited_core_date <- ncrd_data_malig$SNAPSHOT_DATE %m-% months(5)
+ncrd_data_malig$SNAPSHOT_expedited_comprehensive_date <- ncrd_data_malig$SNAPSHOT_DATE %m-% months(10)
+ncrd_data_malig$SNAPSHOT_routine_date <- ncrd_data_malig$SNAPSHOT_DATE %m-% months(18)
+
+# Extract list for snapshot name as year month
+SNAPSHOT_YEAR_MONTH <- unique(ncrd_data_malig$SNAPSHOT_YEAR_MONTH)
+```
+
+```{r select 6 11 and 19 month snapshots, include=FALSE}
+# In each of the 6, 11 and 19 month snapshots, select diagnoses up to end of July 2023, as these 
+# will be at least 6, 11 and 19 months post diagnosis in the corresponding snapshots
+
+datasets <- list()
+
+for (x in 1:length(sankey_snapshots)) {
+  datasets[[x]] <- filter(
+    ncrd_data_malig,
+    SNAPSHOT %in% sankey_snapshots[[x]] &
+      DIAGNOSISDATE <= max_diagnosis
+  ) |>
+    select(
+      SNAPSHOT,
+      SNAPSHOT_YEAR_MONTH,
+      EVENT_TYPE,
+      CLINICALTRIALID,
+      PATIENTID,
+      TUMOURID,
+      time_window_cat,
+      DIAGNOSISDATE,
+      SITE_ICD10_O2,
+      SITE_CODED,
+      MORPH_CODED,
+      BEHAVIOUR_CODED,
+      STAGE_BEST,
+      STAGE_BEST_SYSTEM,
+      HISTOLOGY_CODED_DESC
+    )
+}
+names(datasets) <- c("M6_data", "M11_data", "M19_data")
+
+# Select the M6 to M19 snapshots
+M6_M19_snapshots <- prev_snapshots[which(prev_snapshots == expedited_core_snapshot):
+which(prev_snapshots == routine_snapshot)]
+```
+
+## Timeliness in the December 2023 snapshot
+
+### Registrations by diagnosis date (Figure 2 in manuscript)
+
+Percentage of NHS-Galleri trial cancer registrations in the December 2023 snapshot by registration 
+type and diagnosis date (month and year), relative to all NHS-Galleri trial cancer registrations in 
+the snapshot.
+
+Each frame, separated by the dotted vertical lines, delineate the <6 month (right), 6–10 month 
+(middle right), 11–18 month (middle left), and ≥19 month (left) windows of time between diagnosis 
+and the snapshot date. NHS-Galleri trial participant enrolment began on the 31st August 2021.
+
+```{r registrations by diagnosis date, results='asis', warning = FALSE, message = FALSE, echo=FALSE, fig.dim=c(8,6)}
+# For all registrations in the base_snapshot (Dec 2023)
+# not restricted to diagnoses up to the end of July 2023
+# Calculate the percentage in each registration type by diagnosis month and year
+
+reg_dates <- ncrd_data_malig |>
+      filter(SNAPSHOT == base_snapshot) |>
+      group_by(
+        YEAR_MONTH,
+        EVENT_TYPE,
+        SNAPSHOT_YEAR_MONTH,
+        SNAPSHOT_DATE,
+        SNAPSHOT_expedited_comprehensive_date,
+        SNAPSHOT_expedited_core_date,
+        SNAPSHOT_routine_date
+      ) |>
+      summarise(n = n_distinct(TUMOURID))
+
+reg_dates <- reg_dates |>
+      ungroup() |>
+      mutate(prop = (n / sum(n)) * 100)
+
+# Plot as line graph
+reg_dates_graph <- ggplot(reg_dates, aes(
+  x = YEAR_MONTH,
+  y = prop,
+  color = factor(EVENT_TYPE,
+                 levels = c(
+                   "Expedited Comprehensive",
+                   "Expedited Core",
+                   "Provisional"
+                   )
+                 ),
+  linetype = factor(EVENT_TYPE,
+                    levels = c(
+                      "Expedited Comprehensive",
+                      "Expedited Core",
+                      "Provisional"
+                      )
+                    ),
+  )) +
+  geom_line(size = 1) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.border = element_rect(colour = "gray10", fill = NA, size = 0.5),
+    axis.text.x = element_text(angle = 90, vjust = 0.5)
+    ) +
+  labs(
+    x = paste0("Diagnosis month and year in the ", 
+               format(unique(reg_dates$SNAPSHOT_DATE), "%B %Y"), 
+               " snapshot"),
+    y = "Percentage of all registrations (%)"
+    ) +
+  scale_y_continuous(
+    limits = c(0, 7),
+    breaks = (seq(0, 7, 1)),
+    labels = function(x) format(x, big.mark = ",", scientific = FALSE),
+    expand = c(0, 0)
+    ) +
+  scale_x_date(date_breaks = "1 months", date_labels = "%Y-%m") +
+  scale_colour_manual(
+    values = registration_type_colours, 0.5,
+    name = "Registration type"
+    ) +
+  scale_linetype_manual(
+    values = c(
+      "Expedited Comprehensive" = "solid",
+      "Expedited Core" = "dashed",
+      "Provisional" = "dotted"
+      ),
+    name = "Registration type"
+    ) +
+  theme(legend.title = element_text(size = 8)) +
+  labs(caption = "Source: NHS England, National Disease Registration Service") +
+  theme(panel.grid.minor.x = element_blank()) +
+  geom_vline(
+    xintercept = c(
+      as.numeric(as.Date(unique(reg_dates$SNAPSHOT_expedited_comprehensive_date))),
+      as.numeric(as.Date(unique(reg_dates$SNAPSHOT_expedited_core_date))),
+      as.numeric(as.Date(unique(reg_dates$SNAPSHOT_routine_date)))
+      ),
+    linetype = "dashed",
+    color = "darkgrey",
+    size = 0.6
+    ) +
+  geom_text(
+    x = as.Date(unique(reg_dates$SNAPSHOT_routine_date)) %m-% months(2) %m+% days(7),
+    y = 6.8,
+    label = "≥19 months",
+    col = "black",
+    size = 2.5
+    ) +
+  geom_text(
+    x = as.Date(unique(reg_dates$SNAPSHOT_expedited_comprehensive_date)) %m-% months(5) %m+% days(12),
+    y = 6.8,
+    label = "11-18 months",
+    col = "black",
+    size = 2.5
+    ) +
+  geom_text(
+    x = as.Date(unique(reg_dates$SNAPSHOT_expedited_core_date)) %m-% months(3) %m+% days(7),
+    y = 6.8,
+    label = "6-10 months",
+    col = "black",
+    size = 2.5
+    ) +
+  geom_text(
+    x = as.Date(unique(reg_dates$SNAPSHOT_expedited_core_date)) %m+% months(2) %m+% days(5),
+    y = 6.8,
+    label = "<6 months",
+    col = "black",
+    size = 2.5
+    )
+
+print(reg_dates_graph)
+
+# Save reg_dates_graph
+ggsave(paste0(plots_filepath, "Figure2_", base_snapshot, "_events_by_DX.tiff"),
+  plot = reg_dates_graph,
+  bg = "white",
+  width = 7,
+  height = 5,
+  units = "in",
+  dpi = 500
+)
+```
+
+### Registrations by expected accelerated registration time window (Table 1 in manuscript)
+
+Percentage of NHS-Galleri trial cancer registrations in the December 2023 snapshot by registration 
+type and registration time window following diagnosis date, for all NHS-Galleri trial participants 
+in the snapshot.
+
+```{r registrations at each time window, results='asis', warning = FALSE, message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+
+# For all registrations in the base_snapshot (Dec 2023)
+# not restricted to diagnoses up to the end of July 2023
+# Calculate the percentage of registrations by registration type and expected accelerated 
+# registration time window
+
+reg_windows_data <- ncrd_data_malig |>
+  filter(SNAPSHOT == base_snapshot) |>
+      group_by(
+        EVENT_TYPE, 
+        SNAPSHOT_YEAR_MONTH, 
+        time_window_cat
+        ) |>
+  summarise(n = n_distinct(TUMOURID))
+
+# denominator = total cases by time to diagnosis and snapshot
+reg_windows_data_denom <- ncrd_data_malig |>
+  filter(SNAPSHOT == base_snapshot) |>
+  group_by(
+    SNAPSHOT_YEAR_MONTH, 
+    time_window_cat
+    ) |>
+  summarise(denom = n())
+    
+# merge neum and denom
+reg_windows_data <- merge(reg_windows_data,
+                          reg_windows_data_denom,
+                          by = c("SNAPSHOT_YEAR_MONTH", "time_window_cat"),
+                          all = TRUE
+                          )
+# calculate percentage
+reg_windows_data <- reg_windows_data |>
+  mutate(prop = n / denom * 100)
+
+# fill NA with 0
+reg_windows_data$prop[is.na(reg_windows_data$prop)] <- 0
+
+# Table
+table_reg_windows_data <- reg_windows_data |>
+  ungroup() |>
+  mutate(
+    `Snapshot year month` = SNAPSHOT_YEAR_MONTH,
+    `Registration time window` = time_window_cat,
+    `Registration type` = EVENT_TYPE,
+    `Number of registrations` = format(n, big.mark = ","),
+    `Total number of registrations` = format(denom, big.mark = ","),
+    `Percentage of registrations (%)` = sprintf("%.1f", round(prop, 1)) 
+  ) |>
+  mutate(
+    total_n = sum(n),
+    .by = `Registration type`
+  ) |>
+  mutate(
+    total_denom = sum(n),
+    .by = `Snapshot year month`
+  ) |>
+  mutate(`Overall` = sprintf("%.1f", round(total_n / total_denom * 100, 1))) |>
+  select(-SNAPSHOT_YEAR_MONTH, -time_window_cat, -EVENT_TYPE, -n, -denom, -prop, -total_denom, -total_n) |>
+  arrange(
+    factor(`Snapshot year month`, levels = levels(reg_windows_data$SNAPSHOT_YEAR_MONTH)),
+    factor(`Registration time window`, levels = levels(reg_windows_data$time_window_cat)),
+    factor(`Registration type`, levels = levels(reg_windows_data$EVENT_TYPE))
+  ) |>
+  select(`Registration time window`, `Registration type`, `Percentage of registrations (%)`, `Overall`) |>
+  pivot_wider(names_from = `Registration time window`, values_from = `Percentage of registrations (%)`) |>
+  mutate_at(
+    vars(c(`<6 months`, 
+           `6-10 months`,
+           `11-18 months`,
+           `>=19 months`)),
+    ~ ifelse(is.na(.), "0.0", .)
+    )
+
+sketch <- htmltools::withTags(table(
+  class = "display",
+  thead(
+    tr(
+      th(rowspan = 2, "Registration type"),
+      th(colspan = 5, "Percentage of cancer registrations by the number of months following diagnosis (%)")
+    ),
+    tr(
+      lapply(c(
+        "Overall",
+        "<6 months",
+        "6-10 months",
+        "11-18 months",
+        ">=19 months"
+      ), th)
+    )
+  )
+))
+
+DT::datatable(table_reg_windows_data,
+  rownames = FALSE,
+  container = sketch,
+  extensions = "Buttons",
+  options = list(
+    dom = ("Btp"),
+    pageLength = 5,
+    lengthMenu = c(5, 10, 15, 20, 25, 30),
+    buttons = c("copy", "csv")
+  ),
+  caption = paste0(
+    "Table ", n_table + 1, ": Percentage of NHS-Galleri trial cancer registrations in the ",
+    unique(reg_windows_data$SNAPSHOT_YEAR_MONTH), " snapshot, by registration type and registration 
+    time window following diagnosis date, for all NHS-Galleri trial participants in the snapshot - 
+    Table 1"
+  )
+)
+
+n_table <- n_table + 1
+
+```
+
+## Transistions
+
+### Cancer registration transistions (Figure 3 in manuscript)
+
+NHS-Galleri trial cancer registrations from the 6 month snapshot to the 11 and 19 month snapshots by 
+registration type (Provisional, Expedited Core, or Expedited Comprehensive) for NHS-Galleri trial 
+participants with diagnoses up to the end of July 2023.
+
+**Note: Need to re-order nodes in the interactive html, and save the image locally**
+
+```{r transistion sankey, eval=TRUE, echo=FALSE, fig.dim=c(8,7), message=FALSE, warning=FALSE, results='asis'}
+# For the M6, M11 and M19 snapshots
+# Data restricted to diagnoses up to the end of July 2023
+# Extract the number of registrations in each snapshot by registration type
+# and plot as a Sankey
+
+# Filter to M6, M11 and M19 snapshots and diagnoses up to the end of July 2023
+M6_M19_sankey_data <- ncrd_data_malig |>
+  filter(SNAPSHOT %in% sankey_snapshots &
+           DIAGNOSISDATE <= max_diagnosis) |>
+  select(TUMOURID, 
+         SNAPSHOT_YEAR_MONTH, 
+         EVENT_TYPE)
+
+# Rename months to snapshot names and set levels
+M6_M19_sankey_data$SNAPSHOT_NAME <- paste0(as.numeric(M6_M19_sankey_data$SNAPSHOT_YEAR_MONTH) + 5, 
+                                           "m snapshot")
+
+M6_M19_sankey_data$SNAPSHOT_NAME <- factor(M6_M19_sankey_data$SNAPSHOT_NAME,
+  levels = c(
+    "6m snapshot",
+    "11m snapshot",
+    "19m snapshot"
+  )
+)
+
+M6_M19_sankey_data <- M6_M19_sankey_data |>
+  select(-SNAPSHOT_YEAR_MONTH)
+
+# Pivot data to show event type in each snapshot col
+M6_M19_sankey_data_wide <- pivot_wider(M6_M19_sankey_data,
+  names_from = SNAPSHOT_NAME,
+  values_from = EVENT_TYPE
+)
+
+# If NA set as not exist
+M6_M19_sankey_data_wide <- M6_M19_sankey_data_wide |>
+  mutate(across(-TUMOURID, as.character)) |>
+  mutate(across(-TUMOURID, ~ replace(., is.na(.), "Does not exist")))
+
+# Set factor
+M6_M19_sankey_data_wide <- M6_M19_sankey_data_wide |>
+  mutate(across(
+    -all_of("TUMOURID"),
+    ~ factor(.x, levels = c("Provisional", 
+                            "Expedited Core", 
+                            "Expedited Comprehensive", 
+                            "Does not exist"))
+  ))
+
+# Create a link dataframe of source, target and value columns by grouping by EVENT_TYPE per snapshot
+transitions <- M6_M19_sankey_data_wide |>
+  group_by(across(-TUMOURID)) |>
+  summarise(VALUE = n()) |>
+  ungroup()
+
+# Establish distinct registration type values for each snapshot
+transitions <- transitions |>
+  mutate(across(-VALUE, ~ paste0(cur_column(), "\n", .)))
+
+# Save as nodes
+nodes <- transitions |>
+  select(-VALUE) |>
+  unlist() |>
+  unique() |>
+  as.data.frame() |>
+  rename("name" = 1)
+
+# Find links between nodes
+links <- NULL
+for (col in 1:(ncol(transitions) - 2)) {
+  temp_links <- data.frame(
+    source = match(transitions[[col]], nodes$name) - 1,
+    target = match(transitions[[col + 1]], nodes$name) - 1,
+    value = transitions$VALUE
+)
+
+  links <- rbind(links, temp_links)
+}
+
+# Set node colour as group
+nodes <- nodes %>%
+  mutate(group = case_when(
+    grepl("Provisional", nodes$name) ~ "Provisional",
+    grepl("Expedited Core", nodes$name) ~ "Expedited Core",
+    grepl("Expedited Comprehensive", nodes$name) ~ "Expedited Comprehensive",
+    grepl("Does not exist", nodes$name) ~ "Does not exist",
+    TRUE ~ "CHECK"
+  ))
+
+nodes$group <- factor(nodes$group,
+  levels = c("Provisional", 
+             "Expedited Core", 
+             "Expedited Comprehensive", 
+             "Does not exist")
+)
+
+# set colours
+nodes$color <- factor(nodes$group,
+  labels = c(registration_type_colours,
+    "Does not exist" = "grey"
+  )
+)
+
+# Normalize the values to percentages
+# #links$value <- (links$value / sum(links$value)*100)
+# links <- links |>
+#   mutate(value_denom = sum(value), .by = source) |>
+#   mutate(value = value/value_denom*100)
+
+# Make Sankey diagram
+sankey <- plot_ly(
+  type = "sankey",
+  orientation = "h",
+  valueformat = ".0f",
+  # arrangement = "snap",
+  node = list(
+    pad = 15,
+    thickness = 20,
+    line = list(color = "black", width = 0.5),
+    label = nodes$group,
+    y = c(
+      0.1, 0.2, 0.3, 0.4,
+      0.1, 0.2, 0.3, 0.4,
+      0.1, 0.2, 0.3, 0.4
+    ),
+    color = nodes$color
+  ),
+  link = list(
+    source = links$source,
+    target = links$target,
+    value = links$value
+  ),
+  textfont = list(size = 12),
+  textcolor = "black",
+  width = 720,
+  height = 480
+) |>
+  layout(margin = list(t = 35, b = 35)) |>
+  add_annotations(
+    x = c(
+      0,
+      0.5,
+      1
+    ),
+    y = 1,
+    yshift = 35,
+    text = c(
+      "6 month\nsnapshot",
+      "11 month\nsnapshot",
+      "19 month\nsnapshot"
+    ),
+    font = list(
+      size = 12,
+      textcolor = "black"
+    ),
+    showarrow = FALSE
+  ) |>
+  add_annotations(
+    x = c(0.17, 0.39, 0.53, 0.86),
+    y = 0,
+    yshift = -35,
+    text = c(
+      "Registration type: ",
+      "<span style='color:#005EB8'>■</span> Provisional",
+      "<span style='color:#41B6E6'>■</span> Expedited Core",
+      "<span style='color:#4C6272'>■</span> Expedited Comprehensive"
+    ),
+    font = list(
+      size = 12,
+      textcolor = "black"
+    ),
+    showarrow = FALSE,
+    align = "left"
+  )
+
+sankey
+
+# Need to re-order nodes in the HTML, and save this locally
+```
+
+### Cancer registration transistions (Appendix 7 in manuscript)
+
+Percentage of NHS-Galleri trial registrations by registration type transition through 6, 11, and 19 
+month snapshots, for diagnoses up to the end of July 2023.
+
+```{r transistion sankey table , results='asis', warning = FALSE,message = FALSE,echo=FALSE, eval=TRUE, fig.dim=c(8,7)}
+# Calculate the percentage of each of the transitions across registration types and snapshots above
+# out of all diagnoses 
+
+transitions_table <- transitions |>
+  mutate(across(-VALUE, ~ case_when(
+    grepl("Provisional", .) ~ "Provisional",
+    grepl("Expedited Core", .) ~ "Expedited Core",
+    grepl("Expedited Comprehensive", .) ~ "Expedited Comprehensive",
+    grepl("Does not exist", .) ~ "Does not exist",
+    TRUE ~ "CHECK"
+  ))) |>
+  mutate(`Percentage of registrations (%)` = sprintf("%.2f", round(VALUE / sum(VALUE) * 100, 2))) |>
+  select(-VALUE) |>
+  rename(
+    "6 month snapshot" = "6m snapshot",
+    "11 month snapshot" = "11m snapshot",
+    "19 month snapshot" = "19m snapshot",
+  )
+
+sketch <- htmltools::withTags(table(
+  class = "display",
+  thead(
+    tr(
+      th(colspan = 3, "Snapshot"),
+      th(rowspan = 2, "Percentage of registrations (%)")
+    ),
+    tr(
+      lapply(
+        c(
+          "6 month snapshot",
+          "11 month snapshot",
+          "19 month snapshot"
+        ),
+        th
+      )
+    )
+  )
+))
+
+DT::datatable(transitions_table,
+  rownames = FALSE,
+  container = sketch,
+  extensions = "Buttons",
+  options = list(
+    dom = ("Btp"),
+    pageLength = 5,
+    lengthMenu = c(5, 10, 15, 20),
+    buttons = c("copy", "csv")
+  ),
+  caption = paste0("Table ", n_table + 1, ": Percentage of NHS-Galleri trial registrations by 
+                   registration type transition through 6, 11, and 19 month snapshots, for diagnoses 
+                   up to the end of July 2023 - Appendix 7")
+)
+
+n_table <- n_table + 1
+```
+
+### Percentage of registrations in the 6 to 19 month snapshots (Appendix 6 in manuscript)
+
+Percentage of NHS-Galleri trial cancer registrations in the snapshots 6 to 19 months after diagnosis 
+by registration type (Provisional, Expedited Core, or Expedited Comprehensive), for diagnoses up to 
+the end of July 2023. 
+
+```{r M6 to M19 graph, results='asis', warning = FALSE,  message = FALSE, echo=FALSE, fig.dim=c(9,14)}
+# calculate the percentage of registrations in each snapshot for 6-19 month snapshots
+
+# Filter data to only snapshots in M6_M19_snapshots and diagnoses up to the end of July 2023
+
+M6_to_M19 <- ncrd_data_malig |>
+  filter(SNAPSHOT %in% c(M6_M19_snapshots) &
+           DIAGNOSISDATE <= max_diagnosis) |>
+  group_by(
+    EVENT_TYPE, 
+    SNAPSHOT_YEAR_MONTH
+    ) |>
+  summarise(n = n_distinct(TUMOURID))
+
+# denominator = total cases by snapshot
+M6_to_M19_denom <- ncrd_data_malig |>
+  filter(SNAPSHOT %in% c(M6_M19_snapshots) &
+           DIAGNOSISDATE <= max_diagnosis) |>
+  group_by(
+    SNAPSHOT_YEAR_MONTH
+    ) |>
+  summarise(denom = n())
+
+# merge neum and denom and
+M6_to_M19 <- M6_to_M19 |>
+  merge(M6_to_M19_denom, by = c("SNAPSHOT_YEAR_MONTH"), all = TRUE) |>
+  mutate(prop = n / denom * 100)
+
+# replace NA with 0
+M6_to_M19$prop[is.na(M6_to_M19$prop)] <- 0
+
+# rename months to snapshot names and set levels
+M6_to_M19$SNAPSHOT_NAME <- paste0(as.numeric(M6_to_M19$SNAPSHOT_YEAR_MONTH) + 5, " month snapshot")
+
+M6_to_M19$SNAPSHOT_NAME <- factor(M6_to_M19$SNAPSHOT_NAME,
+  levels = c(
+    "6 month snapshot",
+    "7 month snapshot",
+    "8 month snapshot",
+    "9 month snapshot",
+    "10 month snapshot",
+    "11 month snapshot",
+    "12 month snapshot",
+    "13 month snapshot",
+    "14 month snapshot",
+    "15 month snapshot",
+    "16 month snapshot",
+    "17 month snapshot",
+    "18 month snapshot",
+    "19 month snapshot"
+  )
+)
+
+# Plot as bar chart
+M6_to_M19_graph <- ggplot(
+  M6_to_M19,
+  aes(
+    x = EVENT_TYPE,
+    y = prop,
+    fill = factor(EVENT_TYPE,
+      levels = c(
+        "Provisional",
+        "Expedited Core",
+        "Expedited Comprehensive"
+      )
+    )
+  )
+) +
+  geom_bar(stat = "identity") +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.border = element_rect(colour = "gray10", fill = NA, size = 0.5),
+    axis.text.x = element_text(angle = 90, vjust = 0.5)
+  ) +
+  labs(
+    x = "Registration type",
+    y = "Percentage of tumours (%)"
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = (seq(0, 100, 10)),
+    labels = function(x) format(x, big.mark = ",", scientific = FALSE)
+  ) +
+  scale_fill_manual(
+    breaks = c(
+      "Provisional",
+      "Expedited Core",
+      "Expedited Comprehensive"
+    ),
+    values = registration_type_colours,
+    name = "Registration type"
+  ) +
+  theme(legend.title = element_text(size = 8)) +
+  labs(caption = "Source: NHS England, National Disease Registration Service") +
+  facet_wrap("SNAPSHOT_NAME", ncol = 4) +
+  theme(panel.grid.minor.x = element_blank()) +
+  geom_text(aes(label = paste0(sprintf("%.2f", round(prop, 2), "%")), colour = EVENT_TYPE),
+    colour = "black",
+    check_overlap = TRUE,
+    size = 2.5,
+    show.legend = FALSE,
+    vjust = -0.25
+  )
+
+print(M6_to_M19_graph)
+
+# Save M6_to_M19_graph
+ggsave(paste0(plots_filepath, "Appendix6_M6_to_M19.png"),
+  plot = M6_to_M19_graph,
+  bg = "white",
+  width = 9,
+  height = 14,
+  units = "in",
+  dpi = 500
+)
+
+
+```
+
+### Percentage of registrations by registration type in the 6 to 19 month snapshots (Table 2 in manuscript)
+
+Percentage of NHS-Galleri trial cancer registrations in data snapshots from 6 to 19 months after 
+diagnosis by registration type, for diagnoses up to the end of July 2023. Also displayed as a bar 
+chart in Appendix 6.
+
+```{r M6 to M19 table, results='asis', warning = FALSE, message = FALSE, echo=FALSE}
+# For data above (diagnoses up to the end of July 2023)
+# Calculate the percentage of these in each snapshot and registration type
+
+table_2_data <- ncrd_data_malig |>
+  filter(SNAPSHOT %in% c(M6_M19_snapshots) &
+           DIAGNOSISDATE <= max_diagnosis) |>
+  group_by(
+    `Snapshot year month` = SNAPSHOT_YEAR_MONTH,
+    `Registration type` = EVENT_TYPE
+  ) |>
+  summarise(`Number of registrations` = n_distinct(TUMOURID)) |>
+  ungroup() |>
+  mutate(`Total number of registrations` = sum(`Number of registrations`), .by = `Snapshot year month`) |>
+  mutate(
+    `Percentage of registrations (%)` = sprintf("%.2f", round((`Number of registrations` /
+      `Total number of registrations`) * 100, 2))
+  ) |>
+  select(
+    `Snapshot year month`,
+    `Registration type`,
+    `Percentage of registrations (%)`
+  ) |>
+  arrange(
+    factor(`Snapshot year month`, levels = levels(ncrd_data_malig$SNAPSHOT_YEAR_MONTH)),
+    factor(`Registration type`, levels = levels(ncrd_data_malig$EVENT_TYPE))
+  ) |>
+  pivot_wider(
+    names_from = `Registration type`,
+    values_from = `Percentage of registrations (%)`
+  ) |>
+  mutate_at(
+    vars(c(`Provisional`, 
+            `Expedited Core`,
+            `Expedited Comprehensive`)),
+    ~ ifelse(is.na(.), "0.00", .)
+  )
+
+# rename months to snapshot names and set levels
+table_2_data$`Snapshot` <- paste0(as.numeric(table_2_data$`Snapshot year month`) + 5, " month snapshot")
+
+table_2_data$`Snapshot` <- factor(table_2_data$`Snapshot`,
+  levels = c(
+    "6 month snapshot",
+    "7 month snapshot",
+    "8 month snapshot",
+    "9 month snapshot",
+    "10 month snapshot",
+    "11 month snapshot",
+    "12 month snapshot",
+    "13 month snapshot",
+    "14 month snapshot",
+    "15 month snapshot",
+    "16 month snapshot",
+    "17 month snapshot",
+    "18 month snapshot",
+    "19 month snapshot"
+  )
+)
+
+table_2_data <- table_2_data |>
+  select(
+    `Snapshot`,
+    `Provisional`,
+    `Expedited Core`,
+    `Expedited Comprehensive`
+  )
+
+sketch <- htmltools::withTags(table(
+  class = "display",
+  thead(
+    tr(
+      th(rowspan = 2, "Snapshot"),
+      th(colspan = 3, "Percentage of cancer registrations in each cancer registration type (%)")
+    ),
+    tr(
+      lapply(c(
+        "Provisional",
+        "Expedited Core",
+        "Expedited Comprehensive"
+      ), th)
+    )
+  )
+))
+
+DT::datatable(table_2_data,
+  rownames = FALSE,
+  container = sketch,
+  extensions = "Buttons",
+  options = list(
+    dom = ("Btp"),
+    pageLength = 5,
+    lengthMenu = c(5, 10, 15, 20, 25, 30),
+    buttons = c("copy", "csv")
+  ),
+  caption = paste0("Table ", n_table + 1, ": Percentage of NHS-Galleri trial cancer registrations in
+                   snapshots from 6 to 19 months after diagnosis by registration type, for diagnoses
+                   up to the end of July 2023")
+)
+
+n_table <- n_table + 1
+```
+
+### Dataset joining (Table 3 in the manuscript)
+
+Registrations observed between NHS-Galleri trial registrations in the 6, 11, and 19 month snapshots, 
+for diagnoses up to the end of July 2023.
+
+```{r all joins, results='asis', warning = FALSE,  message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+# Join the datasets via tumourid for 6 vs 11, 11 vs 19 and 6 vs 19 month snapshots
+# and run the calculate_concordance function with level = "joining" to extract % not joined 
+# and reason
+
+full_did_not_join_table <- data.frame()
+
+for (x in 1:length(datasets)) {
+  if (!x == length(datasets)) {
+    earlier_data <- datasets[x]
+    later_data <- datasets[x + 1]
+  } else {
+    earlier_data <- datasets[1]
+    later_data <- datasets[x]
+  }
+
+  earlier_data <- earlier_data[[1]]
+  later_data <- later_data[[1]]
+
+  joins <- calculate_concordance(
+    earlier_data = earlier_data,
+    later_data = later_data,
+    concordance_type = "concordance",
+    level = "joining"
+  )
+
+  earlier_did_not_join <- joins$not_in_later_reason
+  later_did_not_join <- joins$not_in_earlier_reason
+
+  # Merge reasons together and select cols needed
+  earlier_did_not_join_tidy <- earlier_did_not_join |>
+    mutate(
+      `Snapshot comparison` = paste0(unique(earlier_data$SNAPSHOT_YEAR_MONTH), " vs ", 
+                                     unique(later_data$SNAPSHOT_YEAR_MONTH)),
+      `Baseline snapshot` = unique(earlier_data$SNAPSHOT_YEAR_MONTH)
+    ) |>
+    rename(
+      `Percentage total not joining` = `Percentage total not in later`,
+      `Percentage for reason not joining` = `Percentage for reason not in later`
+    ) |>
+    select(-`Number for reason not in later`, -`Total not in later`) |>
+    pivot_wider(names_from = `Reason for not joining`, values_from = `Percentage for reason not joining`)
+
+  later_did_not_join_tidy <- later_did_not_join |>
+    mutate(
+      `Snapshot comparison` = paste0(unique(earlier_data$SNAPSHOT_YEAR_MONTH), " vs ", 
+                                     unique(later_data$SNAPSHOT_YEAR_MONTH)),
+      `Baseline snapshot` = unique(later_data$SNAPSHOT_YEAR_MONTH)
+    ) |>
+    rename(
+      `Percentage total not joining` = `Percentage total not in earlier`,
+      `Percentage for reason not joining` = `Percentage for reason not in earlier`
+    ) |>
+    select(
+      -`Number for reason not in earlier`, 
+      -`Total not in earlier`
+      ) |>
+    pivot_wider(names_from = `Reason for not joining`, 
+                values_from = `Percentage for reason not joining`)
+
+  col_names <- c(
+    "Snapshot comparison" = NA_real_,
+    "Baseline snapshot" = NA_real_,
+    "Percentage total not joining" = NA_real_,
+    "Behaviour code change" = NA_real_,
+    "Diagnosis date after July 2023" = NA_real_,
+    "Did not exist in comparison snapshot" = NA_real_
+  )
+
+  earlier_did_not_join_tidy <- add_column(earlier_did_not_join_tidy, 
+                                          !!!col_names[setdiff(names(col_names), 
+                                                               names(earlier_did_not_join_tidy))])
+  
+  later_did_not_join_tidy <- add_column(later_did_not_join_tidy, 
+                                        !!!col_names[setdiff(names(col_names), 
+                                                             names(later_did_not_join_tidy))])
+
+  did_not_join <- rbindlist(
+    list(
+      earlier_did_not_join_tidy,
+      later_did_not_join_tidy
+    ),
+    fill = TRUE
+  ) |>
+    select(
+      `Snapshot comparison`,
+      `Baseline snapshot`,
+      `Percentage total not joining`,
+      `Behaviour code change`,
+      `Diagnosis date after July 2023`,
+      `Did not exist in comparison snapshot`
+    )
+
+  full_did_not_join_table <- rbind(
+    full_did_not_join_table,
+    did_not_join
+  )
+}
+
+full_did_not_join_table_updated <- full_did_not_join_table |>
+  mutate(`Snapshot comparison` = case_when(
+    `Snapshot comparison` == "Dec 2023 vs May 2024" ~
+      "6 vs 11 months",
+    `Snapshot comparison` == "May 2024 vs Jan 2025" ~
+      "11 vs 19 months",
+    `Snapshot comparison` == "Dec 2023 vs Jan 2025" ~
+      "6 vs 19 months"
+  )) |>
+  mutate(`Baseline snapshot` = case_when(
+    `Baseline snapshot` == "Dec 2023" ~ "6 month snapshot",
+    `Baseline snapshot` == "May 2024" ~ "11 month snapshot",
+    `Baseline snapshot` == "Jan 2025" ~ "19 month snapshot"
+  )) |>
+  rename(`Percentage observed in the baseline snapshot only (%)` = `Percentage total not joining`) |>
+  mutate_at(
+    vars(-c(`Snapshot comparison`, 
+            `Baseline snapshot`)),
+    ~ ifelse(is.na(.), "0.0", .)
+  ) |>
+  arrange(
+    factor(`Snapshot comparison`, 
+           levels = levels(c("6 vs 11 months",
+                             "11 vs 19 months",
+                             "6 vs 19 months"))),
+    factor(`Baseline snapshot`, 
+           levels = levels(c("6 month snapshot",
+                             "11 month snapshot",
+                             "19 month snapshot")))
+  )
+
+sketch <- htmltools::withTags(table(
+  class = "display",
+  thead(
+    tr(
+      th(rowspan = 2, "Snapshot comparison"),
+      th(rowspan = 2, "Baseline snapshot"),
+      th(rowspan = 2, "Percentage observed in the baseline snapshot only (%)"),
+      th(colspan = 3, "Reason registrations were only observed in the baseline snapshot (%)")
+    ),
+    tr(
+      lapply(c(
+        "Behaviour code change",
+        "Diagnosis date after July 2023",
+        "Did not exist in comparison snapshot"
+      ), th)
+    )
+  )
+))
+
+DT::datatable(full_did_not_join_table_updated,
+  rownames = FALSE,
+  container = sketch,
+  extensions = "Buttons",
+  options = list(
+    dom = ("Btp"),
+    pageLength = 5,
+    lengthMenu = c(5, 10, 15, 20, 25, 30),
+    buttons = c("copy", "csv")
+  ),
+  caption = paste0(
+    "Table ", n_table + 1, ": Registrations observed between NHS-Galleri trial registrations in the 
+    6, 11, and 19 month snapshots, for diagnoses up to the end of July 2023"
+  )
+)
+
+n_table <- n_table + 1
+```
+
+## Concordance for diagnoses up to July 2023
+
+### Concordance  
+
+```{r overall concordance, results='asis', warning = FALSE, message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+# Join the datasets via tumourid for 6 vs 11, 11 vs 19 and 6 vs 19 month snapshots
+# and run the calculate_concordance function with level = "overall" to extract total 
+# concordance
+
+full_total_concordance_table <- data.frame()
+
+for (x in 1:length(datasets)) {
+  if (!x == length(datasets)) {
+    earlier_data <- datasets[x]
+    later_data <- datasets[x + 1]
+  } else {
+    earlier_data <- datasets[1]
+    later_data <- datasets[x]
+  }
+
+  earlier_data <- earlier_data[[1]]
+  later_data <- later_data[[1]]
+
+  total_concordance <- calculate_concordance(
+    earlier_data = earlier_data,
+    later_data = later_data,
+    concordance_type = "concordance",
+    level = "overall"
+  )
+
+  # Table
+  total_concordance_table <- total_concordance |>
+    ungroup() |>
+    mutate(
+      `Cancer registration type comparison` = "Total",
+      `Concordance comparison` = paste0(
+        unique(earlier_data$SNAPSHOT_YEAR_MONTH), " vs ",
+        unique(later_data$SNAPSHOT_YEAR_MONTH)
+      ),
+      Variable = variable,
+      `Number of registrations` = format(n, big.mark = ","),
+      `Percentage of registrations (%)` = sprintf("%.1f",round(concordance, 1))
+    ) |>
+    select(-variable, -MATCH, -n, -concordance) |>
+    arrange(factor(Variable, levels = levels(total_concordance$variable)))
+
+  full_total_concordance_table <- rbind(
+    full_total_concordance_table,
+    total_concordance_table
+  )
+}
+```
+
+```{r concordance by registration type, results='asis', warning = FALSE, message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+# Also calculate_concordance function with level = "event_type" to extract concordance by
+# event type
+
+full_event_type_concordance_table <- data.frame()
+
+for (x in 1:length(datasets)) {
+  if (!x == length(datasets)) {
+    earlier_data <- datasets[x]
+    later_data <- datasets[x + 1]
+  } else {
+    earlier_data <- datasets[1]
+    later_data <- datasets[x]
+  }
+
+  earlier_data <- earlier_data[[1]]
+  later_data <- later_data[[1]]
+
+  event_type_concordance <- calculate_concordance(
+    earlier_data = earlier_data,
+    later_data = later_data,
+    concordance_type = "concordance",
+    level = "event_type"
+  )
+
+  # Table
+  event_type_concordance_table <- event_type_concordance |>
+    ungroup() |>
+    mutate(
+      `Concordance comparison` = paste0(unique(earlier_data$SNAPSHOT_YEAR_MONTH), " vs ", unique(later_data$SNAPSHOT_YEAR_MONTH)),
+      `Cancer registration type comparison` = paste0(EVENT_TYPE_earlier, " to ", EVENT_TYPE_later),
+      Variable = variable,
+      `Number of registrations` = format(n, big.mark = ","),
+      `Total number of registrations` = format(denom, big.mark = ","),
+      `Percentage of registrations (%)` = sprintf("%.1f",round(concordance, 1))
+    ) |>
+    select(-EVENT_TYPE_earlier, -EVENT_TYPE_later, -MATCH, -variable, -n, -denom, -concordance) |>
+    arrange(
+      factor(paste0(unique(earlier_data$SNAPSHOT_YEAR_MONTH), " cancer registration type"),
+        levels = levels(event_type_concordance$EVENT_TYPE_earlier)
+      ),
+      factor(paste0(unique(later_data$SNAPSHOT_YEAR_MONTH), " cancer registration type"),
+        levels = levels(event_type_concordance$EVENT_TYPE_later)
+      ),
+      factor(Variable, levels = levels(event_type_concordance$variable))
+    )
+
+  full_event_type_concordance_table <- rbind(
+    full_event_type_concordance_table,
+    event_type_concordance_table
+  )
+}
+```
+
+```{r tidy concordance table, results='asis', warning = FALSE,  message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+# Add/drop variables required to bind the concordance dataframes
+
+full_total_concordance_table_tidy <- full_total_concordance_table |>
+  select(
+    `Concordance comparison`,
+    `Cancer registration type comparison`,
+    Variable,
+    `Percentage of registrations (%)`
+  )
+
+full_event_type_concordance_table_tidy <- full_event_type_concordance_table |>
+  select(
+    `Concordance comparison`,
+    `Cancer registration type comparison`,
+    Variable,
+    `Percentage of registrations (%)`
+  )
+
+# Rbind
+concordance_table <- rbind(
+  full_total_concordance_table_tidy,
+  full_event_type_concordance_table_tidy
+)
+
+# Spread variables across the top
+concordance_table <- concordance_table |>
+  pivot_wider(
+    names_from = Variable,
+    values_from = `Percentage of registrations (%)`
+  ) |>
+  rename(
+    Stage = `Stage best`,
+    `Fact of malignant cancer` = `Invasive cancer`,
+    `Snapshot comparison` = `Concordance comparison`
+  ) |>
+  mutate(`Snapshot comparison` = case_when(
+    `Snapshot comparison` == "Dec 2023 vs May 2024" ~
+      "6 vs 11 months",
+    `Snapshot comparison` == "Dec 2023 vs Jan 2025" ~
+      "6 vs 19 months",
+    `Snapshot comparison` == "May 2024 vs Jan 2025" ~
+      "11 vs 19 months"
+  ))
+
+```
+
+#### Total concordance (Table 4 in manuscript)
+
+Percentage of NHS-Galleri trial registrations with concordant data between the 6, 11, and 19 month 
+snapshots, by variable, for diagnoses up to the end of July 2023. Total concordance and total 
+discordance may not sum to 100% due to rounding.
+
+```{r concordance table for total, results='asis', warning = FALSE,  message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+# Tidy table for total concordance
+
+concordance_table_total <- concordance_table |>
+  filter(`Cancer registration type comparison` == "Total") |>
+  select(-`Cancer registration type comparison`)
+
+sketch <- htmltools::withTags(table(
+  class = "display",
+  thead(
+    tr(
+      th(rowspan = 2, "Snapshot comparison"),
+      th(colspan = 8, "Percentage of concordance for each key variable (%)")
+    ),
+    tr(
+      lapply(c(colnames(concordance_table_total)[-1]), th)
+    )
+  )
+))
+
+DT::datatable(concordance_table_total,
+  rownames = FALSE,
+  container = sketch,
+  extensions = "Buttons",
+  options = list(
+    dom = ("Btp"),
+    pageLength = 5,
+    lengthMenu = c(5, 10, 15, 20),
+    buttons = c("copy", "csv")
+  ),
+  caption = paste0("Table ", n_table + 1, ": Percentage of NHS-Galleri trial registrations with 
+                   concordant data between the 6, 11, and 19 month snapshots, by variable, for 
+                   diagnoses up to the end of July 2023")
+)
+
+n_table <- n_table + 1
+```
+
+#### Concordance by registration type (Table 5 in manuscript)
+
+Percentage of NHS-Galleri trial registrations with concordant data between the 6, 11, and 19 month 
+snapshots, by variable, and registration type, for diagnoses up to the end of July 2023. Total 
+concordance and total discordance may not sum to 100% due to rounding.
+
+```{r concordance table by reg type, results='asis', warning = FALSE, message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+# Tidy table for concordance by cancer registration type
+
+concordance_table_event_type <- concordance_table |>
+  filter(!`Cancer registration type comparison` == "Total") |>
+  arrange(
+    factor(`Snapshot comparison`,
+      levels = c(
+        "6 vs 11 months",
+        "11 vs 19 months",
+        "6 vs 19 months"
+      )
+    ),
+    factor(`Cancer registration type comparison`,
+      levels = c(
+        "Provisional to Expedited Comprehensive",
+        "Expedited Core to Expedited Comprehensive",
+        "Expedited Comprehensive to Expedited Comprehensive"
+      )
+    )
+  ) |>
+  mutate_at(
+    vars(-c(`Snapshot comparison`, `Cancer registration type comparison`)),
+    ~ ifelse(is.na(.), "0.0", .)
+  )
+
+sketch <- htmltools::withTags(table(
+  class = "display",
+  thead(
+    tr(
+      th(rowspan = 2, "Snapshot comparison"),
+      th(rowspan = 2, "Cancer registration type comparison"),
+      th(colspan = 8, "Percentage of concordance for each key variable (%)")
+    ),
+    tr(
+      lapply(c(colnames(concordance_table_event_type)[-c(1, 2)]), th)
+    )
+  )
+))
+
+DT::datatable(concordance_table_event_type,
+  rownames = FALSE,
+  container = sketch,
+  extensions = "Buttons",
+  options = list(
+    dom = ("Btp"),
+    pageLength = 5,
+    lengthMenu = c(5, 10, 15, 20),
+    buttons = c("copy", "csv")
+  ),
+  caption = paste0("Table ", n_table + 1, ": Concordance by registration type for registrations at
+                   6 vs 11, 11 vs 19 and 6 vs 19 months")
+)
+
+n_table <- n_table + 1
+```
+
+### Discordance
+
+#### Reason for discordance (Table 6 in manuscript)
+
+Percentage of NHS-Galleri trial registrations with discordant data between the 6, 11, and 19 month 
+snapshots, by variable and reason for discordance, for diagnoses up to the end of July 2023. Total 
+concordance and total discordance may not sum to 100% due to rounding.
+
+```{r overall discordance, results='asis', warning = FALSE,  message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+# Join the datasets via tumourid for 6 vs 11, 11 vs 19 and 6 vs 19 month snapshots
+# and run the calculate_concordance function with level = "overall" to extract total 
+# discordance reasons
+
+full_total_discordance_table <- data.frame()
+
+for (x in 1:length(datasets)) {
+  if (!x == length(datasets)) {
+    earlier_data <- datasets[x]
+    later_data <- datasets[x + 1]
+  } else {
+    earlier_data <- datasets[1]
+    later_data <- datasets[x]
+  }
+
+  earlier_data <- earlier_data[[1]]
+  later_data <- later_data[[1]]
+
+  total_discordance <- calculate_concordance(
+    earlier_data = earlier_data,
+    later_data = later_data,
+    concordance_type = "discordance_reason",
+    level = "overall"
+  )
+
+  total_discordance <- total_discordance |>
+    mutate(detail = case_when(
+      detail == "Other" ~ "Complete difference",
+      TRUE ~ detail
+    ))
+
+  # Table
+  total_discordance_table <- total_discordance |>
+    ungroup() |>
+    mutate(
+      `Cancer registration type comparison` = "Total",
+      `Discordance comparison` = paste0(
+        unique(earlier_data$SNAPSHOT_YEAR_MONTH), " vs ",
+        unique(later_data$SNAPSHOT_YEAR_MONTH)
+      ),
+      Variable = variable,
+      `Reason for discordance` = detail,
+      `Number of registrations` = format(n, big.mark = ","),
+      # `Total number of registrations` = format(denom, big.mark = ","),
+      `Percentage of registrations (%)` = concordance #sprintf("%.1f", round(concordance, 1))
+    ) |>
+    select(-variable, -detail, -n, -concordance) |>
+    arrange(
+      factor(Variable, levels = levels(total_discordance$variable)),
+      `Reason for discordance`
+    )
+
+  full_total_discordance_table <- rbind(
+    full_total_discordance_table,
+    total_discordance_table
+  )
+}
+```
+
+```{r tidy discordance table, results='asis', warning = FALSE,  message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+
+# Tidy discordance data
+discordance_table_tidy <- full_total_discordance_table |>
+  select(
+    `Discordance comparison`,
+    `Cancer registration type comparison`,
+    `Reason for discordance`,
+    Variable,
+    `Percentage of registrations (%)`
+  ) 
+
+# Spread variables across the top
+discordance_table_tidy <- discordance_table_tidy |>
+  pivot_wider(
+    names_from = Variable,
+    values_from = `Percentage of registrations (%)`
+  ) |>
+  mutate(`Reason for discordance` = case_when(
+    `Reason for discordance` == "Other" ~ "Complete difference",
+    TRUE ~ `Reason for discordance`
+  )) |>
+  arrange(factor(`Reason for discordance`,
+    levels = c(
+      "Registration not in earlier",
+      "Registration not in later",
+      "Value only exists in earlier",
+      "Value only exists in later",
+      "Value differs"
+    )
+  )) |>
+  rename(
+    Stage = `Stage best`,
+    `Fact of malignant cancer` = `Invasive cancer`,
+    `Snapshot comparison` = `Discordance comparison`
+  ) |>
+  mutate(`Snapshot comparison` = case_when(
+    `Snapshot comparison` == "Dec 2023 vs May 2024" ~
+      "6 vs 11 months",
+    `Snapshot comparison` == "Dec 2023 vs Jan 2025" ~
+      "6 vs 19 months",
+    `Snapshot comparison` == "May 2024 vs Jan 2025" ~
+      "11 vs 19 months"
+  ))
+
+discordance_table_total <- discordance_table_tidy |>
+  filter(`Cancer registration type comparison` == "Total") |>
+  select(-`Cancer registration type comparison`)
+
+discordance_table_total <- discordance_table_total |>
+  group_by(`Snapshot comparison`) |>
+  summarise(across(-"Reason for discordance", sum, .names = "{.col}", na.rm = T)) |>
+  mutate(`Reason for discordance` = "Total") |>
+  rbind(discordance_table_total) |>
+  arrange(factor(`Reason for discordance`,
+    levels = c(
+      "Registration not in earlier",
+      "Registration not in later",
+      "Value only exists in earlier",
+      "Value only exists in later",
+      "Value differs",
+      "Total"
+    )
+  )) |>
+  relocate(`Reason for discordance`,
+    .before = "Fact of malignant cancer"
+  ) |>
+  mutate_at(
+    vars(-c(`Snapshot comparison`, 
+            `Reason for discordance`)),
+    ~ sprintf("%.1f", round(., 1))) |>
+  mutate_all(~ ifelse(.=="NA", "0.0", .)) |>
+    mutate_at(
+    vars(c(`Fact of malignant cancer`, 
+           `Topography`,
+           `Morphology`,
+           `Behaviour`,
+           `Stage`)),
+    ~ ifelse(`Reason for discordance` %in% c("Value only exists in earlier",
+                                             "Value only exists in later"), "-", .)) |>
+  arrange(
+    factor(`Snapshot comparison`,
+      levels = c(
+        "6 vs 11 months",
+        "11 vs 19 months",
+        "6 vs 19 months"
+      )
+    ),
+    factor(`Reason for discordance`,
+      levels = c(
+        "Registration not in earlier",
+        "Registration not in later",
+        "Value only exists in earlier",
+        "Value only exists in later",
+        "Value differs",
+        "Total"
+      )
+    )
+  )
+
+sketch <- htmltools::withTags(table(
+  class = "display",
+  thead(
+    tr(
+      th(rowspan = 2, "Snapshot comparison"),
+      th(rowspan = 2, "Reason for discordance"),
+      th(colspan = 8, "Percentage of discordance for each key variable (%)")
+    ),
+    tr(
+      lapply(c(colnames(discordance_table_total)[-c(1, 2)]), th)
+    )
+  )
+))
+
+DT::datatable(discordance_table_total,
+  rownames = FALSE,
+  container = sketch,
+  extensions = "Buttons",
+  options = list(
+    dom = ("Btp"),
+    pageLength = 5,
+    lengthMenu = c(5, 10, 15, 20),
+    buttons = c("copy", "csv")
+  ),
+  caption = paste0("Table ", n_table + 1, ": Percentage of NHS-Galleri trial registrations with 
+                   discordant data between the 6, 11, and 19 month snapshots, by variable and 
+                   reason for discordance, for diagnoses up to the end of July 2023")
+)
+
+n_table <- n_table + 1
+```
+
