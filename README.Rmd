@@ -2,7 +2,7 @@
 output: github_document
 ---
 
-<!-- README.md is generated from README.Rmd. Please edit that file -->
+<!-- README.md is generated from README.Rmd. Please edit the README.Rmd. file -->
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(
@@ -11,71 +11,48 @@ knitr::opts_chunk$set(
 )
 ```
 
-# standard_project_template
+# Analysis for the 'Accelerated cancer registration from the National Disease Registration Service to support the NHS-Galleri trial' manuscript
+
+This code repository contains the analysis for the 'Accelerated cancer registration from the National Disease Registration Service to support the NHS-Galleri trial' manuscript.
+
+This analysis assesses timeliness, transitions between registration types and concordance of the accelerated cancer registration data for NHS-Galleri trial participants at 6, 11, and ≥19 months after diagnosis.
 
 <!-- badges: start -->
 
-[![Lifecycle:
-experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
+[![status: active](https://github.com/GIScience/badges/raw/master/status/active.svg)](https://github.com/GIScience/badges#active)
 
 <!-- badges: end -->
 
-This repo is to be used as a template for standard NDRS projects being added to the NHSE-NDRS GitHub organisation.
+## To clone the repository:
 
-Authors/maintainers: [claire.welsh8\@nhs.net](mailto:claire.welsh8@nhs.net){.email} (DCEW), [roger.cherry\@nhs.net](mailto:roger.cherry@nhs.net){.email} (rogercherry)
+``` shell
 
-*Elements to include in a README:*
+git clone https://github.com/NHSE-NDRS/Accelerated_NDRS_Registration_Manuscript.git
+cd Accelerated_NDRS_Registration_Manuscript
 
--   Lifecycle stage badge
--   Instructions on how to download and install this project.
--   Why does this repo exist? Who wrote it? Describe the project
--   Which work programme and Jira ticket(s) is it related to?
--   What (non-standard) code elements are included and how are they meant to work together
--   How can people contribute? GitHub Issues? PRs? email?
--   If you have a Confluence page for the project, link to it in the README.
-
-To use/save out the OPEN_CODE_CHECKLIST (as an HTML):
-
-1.    Open the OPEN_CODE_CHECKLIST.Rmd
-
-1.    Add the relevant analyst and repo details to the top lines.
-
-1.    To indicate that your (WHOLE) repo has met the criterion, 
-within the relevant box, paste "emoji::emoji("check_mark_button")" 
-(or just add an x) within an inline R code segment. 
-It will look a little like this:
-
-```{r echo=TRUE, eval=FALSE}
-- [`r emoji::emoji("check_mark_button")`] Does your code have an appropriate licence and copyright notice?  (**Mandatory**)
-```
-If the repo fails on any section, write notes on the Rmd to alert the repo 
-owners to WHY it fails, and WHERE.
-
-4.    Once all relevant boxes are assessed, save the Rmd then render the Rmd 
-using the code below, substituting your desired file path and the location of 
-the Rmd:
-
-```{r eval=FALSE, echo=TRUE, warning=FALSE}
-checklist_location = ""
-destination = ""
-rmarkdown::render(paste0(checklist_location, "OPEN_CODE_CHECKLIST.Rmd"), output_file = "OPEN_CODE_CHECKLIST", 
-                  output_dir = destination)
 ```
 
-5.    After all items have been assessed, put your recommendation at the top,
-which is either:
+## Contact:
 
-    a.    "PASSED - SAFE FOR PUBLISHING IN OPEN"
-    b.    "DO NOT PUBLISH - minor changes needed."
-    c.    "DO NOT PUBLISH - major changes needed."
-  
-6.    If the repo passed, the repo owner can then save the HTML checklist
-output, and change the visibility of the repo to Public (Settings>Danger Zone>Change Visibility) 
-and can add the following to their badge to the top of their README to 
-indicate this status:
+If you have any questions regarding this repository please contact the team mailbox at ndrsenquiries@nhs.net
 
-```{r eval = FALSE, echo = TRUE}
-![](https://img.shields.io/badge/open_code_checklist-PASSED-brightgreen)
-```
+Repository owner: Specific Cross Cutting Projects Functional Team from the National Disease Registration Service, which is part of NHS England.
 
+## Running this analysis:  
 
+1. Functions are stored in the functions.R script. This function is a project specific function but could be adapted for other similar work.
+2. Required parameters and packages are stored in 00_setup.R
+3. Analytical code is in 01_analysis.Rmd. **Do not knit this file - use 02_run.R**
+4. The code to run the analysis is in 02_run.R. Specify the file name and version within 00_setup.R.
+
+#### License
+
+The codebase is released under the MIT License. This covers both the codebase and any code in the documentation.
+
+Any HTML or Markdown documentation is [© Crown Copyright](https://www.nationalarchives.gov.uk/information-management/re-using-public-sector-information/uk-government-licensing-framework/crown-copyright/) and available under the terms of the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
+The data is signed off as non-disclosive and is released under an [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). You are free to copy, publish, distribute and transmit the information, and to adapt it and include it in your own products.
+
+The attribution statement that must be included with any reuse of the data is:
+
+_This work uses data that has been provided by patients and collected by the NHS as part of their care and support. The data is collated, maintained and quality assured by the National Cancer Registration and Analysis Service, which is part of NHS England (NHSE)._
