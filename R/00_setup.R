@@ -23,6 +23,9 @@ p_load(
   stringr,
   data.table,
   tibble,
+  gridExtra,
+  grid,
+  gtable,
   update = F
 )
 

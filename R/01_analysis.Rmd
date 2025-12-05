@@ -616,6 +616,89 @@ n_table <- n_table + 1
 
 ```
 
+```{r registrations at each time window combined, results='asis', warning = FALSE, message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+
+# Resize text in graph
+reg_dates_graph_clean <- reg_dates_graph +
+  theme(axis.text.x = element_text(size = 9),
+        axis.text.y = element_text(size = 9),
+        axis.title.x = element_text(size = 10),
+        axis.title.y = element_text(size = 10),
+        legend.title = element_text(size = 10),
+        legend.text = element_text(size = 9),
+        legend.margin = margin(t = -5))  
+
+# Re-order month cols to match graph order
+table_reg_windows_data_clean <- table_reg_windows_data |>
+  select("Registration type",
+         "Overall",
+         ">=19 months",
+         "11-18 months",
+         "6-10 months",
+         "<6 months")
+
+# Make table into Grob and nice size
+# Add boarders by removing commented out lines
+tbl <- tableGrob(table_reg_windows_data_clean, 
+                 rows = NULL, 
+                 theme = ttheme_minimal(base_size = 9, 
+                                        core = list(cex = 0.6, 
+                                                    padding = unit(c(2,2), "mm")),
+                                                    #fg_params = list(cex = 0.6),
+                                                    #bg_params = list(fill = NA, col = "grey", lwd = 0.5)),
+                                        colhead = list(cex = 0.7, 
+                                                       padding = unit(c(4,4), "mm"))
+                                                       #fg_params = list(cex = 0.6),
+                                                       #bg_params = list(fill = NA, col = "grey70", lwd = 0.5))
+                                        ))
+
+# Add title above graph 
+title <- textGrob("Percentage of cancer registrations by the number of months following diagnosis (%)",
+                  gp=gpar(fontsize=10))
+padding <- unit(1.5,"mm")
+table <- gtable_add_rows(
+     tbl, 
+     heights = grobHeight(title) + padding,
+     pos = 0)
+table <- gtable_add_grob(
+    table, 
+    title, 
+    1, 1, 1, 
+    ncol(table))
+
+# Plot table and graph
+graph1 <- gridExtra::grid.arrange(reg_dates_graph_clean, 
+                        table, 
+                        nrow = 2, 
+                        heights = c(3.7,1.3))
+
+graph2 <- arrangeGrob(reg_dates_graph_clean, 
+                        table, 
+                        nrow = 2, 
+                        heights = c(3.7,1.3))
+
+
+# Save reg_dates_graph
+ggsave(paste0(plots_filepath, "Figure2_table1", base_snapshot, "_events_by_DX_test1.tiff"),
+  plot = graph1,
+  bg = "white",
+  width = 7,
+  height = 5,
+  units = "in",
+  dpi = 500
+)
+
+ggsave(paste0(plots_filepath, "Figure2_table1", base_snapshot, "_events_by_DX_test2.tiff"),
+  plot = graph2,
+  bg = "white",
+  width = 7,
+  height = 5,
+  units = "in",
+  dpi = 500
+)
+
+```
+
 ## Transistions
 
 ### Cancer registration transistions (Figure 3 in manuscript)
@@ -1537,6 +1620,42 @@ DT::datatable(concordance_table_event_type,
 )
 
 n_table <- n_table + 1
+```
+
+#### Concordance by registration type (Table 4 and 5 in manuscript)
+
+```{r concordance table overall and by reg type, results='asis', warning = FALSE, message = FALSE, echo=FALSE, fig.dim=c(8,7)}
+
+# Combine
+concordance_table_total_combine <- concordance_table_total |>
+  mutate("Cancer registration type comparison" = "All registrations")
+
+concordance_table_total_combine <- rbind(concordance_table_total_combine,
+                                         concordance_table_event_type)
+
+# Reorder rows
+concordance_table_total_combine <- concordance_table_total_combine |>
+  arrange(
+    factor(`Snapshot comparison`,
+      levels = c(
+        "6 vs 11 months",
+        "11 vs 19 months",
+        "6 vs 19 months"
+      )
+    ),
+    factor(`Cancer registration type comparison`,
+      levels = c(
+        "All registrations",
+        "Provisional to Expedited Comprehensive",
+        "Expedited Core to Expedited Comprehensive",
+        "Expedited Comprehensive to Expedited Comprehensive"
+      )
+    )
+  ) |>
+  relocate(`Cancer registration type comparison`,
+           .after = `Snapshot comparison`)
+
+View(concordance_table_total_combine)
 ```
 
 ### Discordance
